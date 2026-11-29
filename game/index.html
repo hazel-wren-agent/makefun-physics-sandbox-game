@@ -3,16 +3,76 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Block Dodger</title>
+<title>Stack &amp; Smash — Physics Sandbox</title>
 <style>
-  html, body { margin: 0; height: 100%; overflow: hidden; background: #11141b; }
-  #game { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
-  /* Read aloud, never shown: the status line screen readers announce. */
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #0d1020; font-family: "Avenir Next", "Segoe UI", system-ui, sans-serif; }
+  #stage { position: fixed; inset: 0; display: flex; flex-direction: column; }
+  #toolbar {
+    display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
+    padding: 8px 10px; background: linear-gradient(180deg, #2b3160, #1d2145);
+    border-bottom: 3px solid #12152e; box-shadow: 0 2px 10px rgba(0,0,0,.45); z-index: 2;
+  }
+  #toolbar .brand { color: #ffd94d; font-weight: 800; font-size: 19px; letter-spacing: .4px; margin-right: 6px; text-shadow: 0 2px 0 #a86e00; white-space: nowrap; }
+  #toolbar .brand small { color: #aeb6ff; font-size: 11px; font-weight: 600; letter-spacing: 1.2px; }
+  .group { display: flex; gap: 4px; align-items: center; background: rgba(255,255,255,.06); border-radius: 10px; padding: 4px; }
+  .group .label { color: #8f97c9; font-size: 10px; font-weight: 700; letter-spacing: 1px; padding: 0 2px 0 4px; }
+  button.tool, button.act {
+    border: 2px solid transparent; border-radius: 8px; cursor: pointer; color: #eef;
+    background: #39406f; padding: 6px 9px; font-size: 14px; font-weight: 700; line-height: 1;
+  }
+  button.tool:hover, button.act:hover { background: #4a5290; }
+  button.tool.on { background: #ffb52e; color: #402c00; border-color: #ffe1a1; box-shadow: 0 0 0 2px rgba(255,181,46,.35); }
+  button.act.warn { background: #8c3a54; }
+  button.act.warn:hover { background: #a8496a; }
+  #count { color: #aeb6ff; font-size: 12px; font-weight: 700; margin-left: auto; white-space: nowrap; }
+  #wrap { position: relative; flex: 1; }
+  #game { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: crosshair; }
+  #hint {
+    position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%);
+    color: #dfe4ff; background: rgba(13,16,32,.72); border: 1px solid rgba(174,182,255,.35);
+    padding: 5px 14px; border-radius: 999px; font-size: 13px; font-weight: 600; pointer-events: none; white-space: nowrap;
+  }
   #status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 </style>
 </head>
 <body>
-<canvas id="game" aria-label="Block Dodger: move the paddle left and right to dodge falling blocks and catch coins"></canvas>
+<div id="stage">
+  <div id="toolbar" role="toolbar" aria-label="Sandbox tools">
+    <div class="brand">STACK &amp; SMASH <small>PHYSICS SANDBOX</small></div>
+    <div class="group" id="tools">
+      <span class="label">DROP</span>
+      <button class="tool on" data-tool="box" title="Drop a crate">🧱 Crate</button>
+      <button class="tool" data-tool="ball" title="Drop a ball">🔴 Ball</button>
+      <button class="tool" data-tool="tri" title="Drop a triangle">🔺 Tri</button>
+      <button class="tool" data-tool="penta" title="Drop a pentagon">⬟ Penta</button>
+      <button class="tool" data-tool="plank" title="Drop a plank">🪵 Plank</button>
+    </div>
+    <div class="group">
+      <span class="label">TOOLS</span>
+      <button class="tool" data-tool="drag" title="Grab and throw pieces">✋ Grab</button>
+      <button class="tool" data-tool="bomb" title="Detonate at the click">💣 Bomb</button>
+      <button class="tool" data-tool="erase" title="Remove pieces">🧽 Erase</button>
+    </div>
+    <div class="group">
+      <span class="label">SCENES</span>
+      <button class="act" id="btn-tower" title="Build a tower">🏰 Tower</button>
+      <button class="act" id="btn-pyramid" title="Build a ball pyramid">🎱 Pyramid</button>
+      <button class="act" id="btn-rain" title="Rain random pieces">🌧️ Rain</button>
+      <button class="act" id="btn-wreck" title="Launch a wrecking ball">💥 Wreck it!</button>
+    </div>
+    <div class="group">
+      <span class="label">WORLD</span>
+      <button class="act" id="btn-gravity" title="Cycle gravity: normal, off, flipped">🌍 Gravity</button>
+      <button class="act" id="btn-pause" title="Pause or resume">⏸️ Pause</button>
+      <button class="act warn" id="btn-clear" title="Remove every piece">🗑️ Clear</button>
+    </div>
+    <div id="count">Pieces: 0</div>
+  </div>
+  <div id="wrap">
+    <canvas id="game" aria-label="Stack and Smash physics sandbox: drop pieces, build towers, then wreck them"></canvas>
+    <div id="hint">Pick a piece and click the sky to drop it — build something tall, then hit Wreck it! 💥</div>
+  </div>
+</div>
 <p id="status" role="status" aria-live="polite"></p>
 <script type="module" src="./src/main.js"></script>
 </body>

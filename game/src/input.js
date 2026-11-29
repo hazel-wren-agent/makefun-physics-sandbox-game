@@ -1,53 +1,115 @@
-// Keyboard and pointer input. Held keys give a steering direction; one-shot presses (start or
-// restart, pause) are queued as bit flags and taken once by the loop, so a press between two
-// frames is never lost and never counted twice.
+// input.js — the pointer tools: drop pieces, grab and throw them, detonate bombs,
+// erase. Owns the pointer state and the piece being dragged; main.js calls update()
+// once a frame so a held pointer keeps spawning and a drag stays springy.
 
-export const ACTION_CONFIRM = 1;
-export const ACTION_PAUSE = 2;
+export const SPAWN_TOOLS = ['box', 'ball', 'tri', 'penta', 'plank'];
+const SPAWN_INTERVAL = 0.14;
+const BOMB_INTERVAL = 0.28;
 
-const LEFT = new Set(['ArrowLeft', 'KeyA']);
-const RIGHT = new Set(['ArrowRight', 'KeyD']);
-const CONFIRM = new Set(['Space', 'Enter']);
-const PAUSE = new Set(['KeyP', 'Escape']);
+export class Input {
+  /**
+   * @param canvas the game canvas
+   * @param world the World pieces are added to
+   * @param toWorld converts client (CSS pixel) coordinates to stage coordinates
+   */
+  constructor(canvas, world, toWorld) {
+    this.canvas = canvas;
+    this.world = world;
+    this.toWorld = toWorld;
+    this.tool = 'box';
+    this.pointer = { x: 0, y: 0, down: false };
+    this.dragBody = null;
+    this.dragDx = 0;
+    this.dragDy = 0;
+    this.spawnClock = 0;
+    this.bombClock = 0;
 
-export function createInput(target) {
-  let left = false;
-  let right = false;
-  let actions = 0;
+    canvas.addEventListener('pointerdown', (e) => {
+      canvas.setPointerCapture(e.pointerId);
+      this.movePointer(e);
+      this.pointer.down = true;
+      this.actAtPointer(true);
+    });
+    canvas.addEventListener('pointermove', (e) => this.movePointer(e));
+    const release = () => {
+      this.pointer.down = false;
+      this.dragBody = null;
+      this.spawnClock = 0;
+      this.bombClock = 0;
+    };
+    canvas.addEventListener('pointerup', release);
+    canvas.addEventListener('pointercancel', release);
+  }
 
-  window.addEventListener('keydown', (event) => {
-    if (LEFT.has(event.code)) left = true;
-    else if (RIGHT.has(event.code)) right = true;
-    else if (CONFIRM.has(event.code)) {
-      if (!event.repeat) actions |= ACTION_CONFIRM;
-    } else if (PAUSE.has(event.code)) {
-      if (!event.repeat) actions |= ACTION_PAUSE;
-    } else return;
-    event.preventDefault();
-  });
-  window.addEventListener('keyup', (event) => {
-    if (LEFT.has(event.code)) left = false;
-    else if (RIGHT.has(event.code)) right = false;
-  });
-  // A key released while the tab is hidden never sends keyup: let go of everything on blur.
-  window.addEventListener('blur', () => {
-    left = false;
-    right = false;
-  });
-  target.addEventListener('pointerdown', () => {
-    actions |= ACTION_CONFIRM;
-  });
+  movePointer(e) {
+    const rect = this.canvas.getBoundingClientRect();
+    const p = this.toWorld(e.clientX - rect.left, e.clientY - rect.top);
+    this.pointer.x = p.x;
+    this.pointer.y = p.y;
+  }
 
-  return {
-    /** -1 for left, 1 for right, 0 for neither or both. */
-    direction() {
-      return (right ? 1 : 0) - (left ? 1 : 0);
-    },
-    /** The one-shot presses since the last call, as ACTION_* flags. */
-    takeActions() {
-      const taken = actions;
-      actions = 0;
-      return taken;
-    },
-  };
+  setTool(tool) {
+    this.tool = tool;
+    this.dragBody = null;
+  }
+
+  /** One press of the current tool at the pointer. */
+  actAtPointer(fresh) {
+    const { x, y } = this.pointer;
+    const world = this.world;
+    if (SPAWN_TOOLS.includes(this.tool)) {
+      world.spawn(this.tool, x, Math.min(y, 640));
+      this.spawnClock = SPAWN_INTERVAL;
+    } else if (this.tool === 'drag') {
+      const body = world.pieceAt(x, y);
+      if (body) {
+        body.wake();
+        this.dragBody = body;
+        this.dragDx = body.x - x;
+        this.dragDy = body.y - y;
+      }
+    } else if (this.tool === 'bomb') {
+      world.explode(x, y);
+      this.bombClock = BOMB_INTERVAL;
+    } else if (this.tool === 'erase') {
+      const body = world.pieceAt(x, y);
+      if (body) world.remove(body);
+    }
+  }
+
+  /** Per-frame: hold-to-spawn, hold-to-detonate, drag-erase, and the drag spring. */
+  update(dt) {
+    const { x, y, down } = this.pointer;
+    if (down && SPAWN_TOOLS.includes(this.tool)) {
+      this.spawnClock -= dt;
+      if (this.spawnClock <= 0) {
+        this.world.spawn(this.tool, x, Math.min(y, 640));
+        this.spawnClock = SPAWN_INTERVAL;
+      }
+    } else if (down && this.tool === 'bomb') {
+      this.bombClock -= dt;
+      if (this.bombClock <= 0) {
+        this.world.explode(x, y);
+        this.bombClock = BOMB_INTERVAL;
+      }
+    } else if (down && this.tool === 'erase') {
+      const body = this.world.pieceAt(x, y);
+      if (body) this.world.remove(body);
+    }
+    const b = this.dragBody;
+    if (b) {
+      if (!this.world.bodies.includes(b)) {
+        this.dragBody = null;
+        return;
+      }
+      b.wake();
+      const tx = x + this.dragDx, ty = y + this.dragDy;
+      const k = 16;
+      let vx = (tx - b.x) * k, vy = (ty - b.y) * k;
+      const speed = Math.hypot(vx, vy), max = 1800;
+      if (speed > max) { vx = vx / speed * max; vy = vy / speed * max; }
+      b.vx = vx; b.vy = vy;
+      b.va *= 0.82;
+    }
+  }
 }
